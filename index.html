@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Empleo">
+<meta name="theme-color" content="#0f2a44">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%230f2a44'/%3E%3Ctext x='90' y='112' font-family='Helvetica' font-size='70' font-weight='700' fill='white' text-anchor='middle'%3EAT%3C/text%3E%3C/svg%3E">
+<title>Búsqueda de empleo</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.0/dist/chart.umd.js"></script>
+<style>
+:root{--bg:#f3f4f6;--card:#fff;--ink:#111827;--ink2:#4b5563;--ink3:#9ca3af;--line:#e5e7eb;--brand:#1F4E79;--brand2:#2d6aa3;--safe:env(safe-area-inset-bottom)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45;padding-bottom:calc(74px + var(--safe))}
+button,input,select,textarea{font-family:inherit;font-size:15px}
+a{color:var(--brand2)}
+.bar{position:sticky;top:0;z-index:5;background:#0f2a44;color:#fff;padding:calc(12px + env(safe-area-inset-top)) 16px 12px;display:flex;align-items:center;gap:10px}
+.bar h1{font-size:18px;font-weight:650;flex:1}.bar .sub{font-size:12px;color:#9fb8d1;font-weight:400}
+.bar button{background:rgba(255,255,255,.12);border:0;color:#fff;border-radius:9px;padding:7px 11px;font-size:14px}
+.wrap{padding:14px}
+.tabs{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:var(--safe);z-index:20}
+.tabs button{flex:1;border:0;background:none;padding:9px 0 8px;font-size:11px;color:var(--ink3);display:flex;flex-direction:column;align-items:center;gap:2px;position:relative}
+.tabs button .i{font-size:20px;line-height:1}.tabs button.on{color:var(--brand)}
+.tabs .bd{position:absolute;top:4px;left:calc(50% + 6px);background:#dc2626;color:#fff;border-radius:9px;font-size:10px;padding:0 5px;min-width:16px}
+.card{background:var(--card);border-radius:14px;padding:14px 15px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.card h2{font-size:15px;font-weight:650;margin-bottom:10px}
+.kp{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.k{background:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.k .l{font-size:12px;color:var(--ink2)}.k .n{font-size:26px;font-weight:700}
+.act{display:flex;gap:11px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.act:first-of-type{border-top:0}.act .ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:none}
+.act .t{font-weight:600;font-size:14px}.act .d{font-size:12.5px;color:var(--ink2)}
+.job{background:#fff;border-radius:14px;padding:13px 14px;margin-bottom:10px;display:flex;gap:12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.lg{width:40px;height:40px;border-radius:11px;color:#fff;display:grid;place-items:center;font-weight:700;font-size:14px;flex:none}
+.job .tt{font-weight:600;font-size:14.5px;line-height:1.3}.job .cc{font-size:12.8px;color:var(--ink2);margin-top:2px}
+.chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
+.chip{font-size:11.5px;padding:2px 8px;border-radius:20px;background:#f1f1f3;color:#52525b;font-weight:550;white-space:nowrap}
+.seg{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px;scrollbar-width:none}
+.seg::-webkit-scrollbar{display:none}
+.seg button{flex:none;border:1px solid var(--line);background:#fff;border-radius:20px;padding:6px 13px;font-size:13px;color:var(--ink2)}
+.seg button.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn{border:1px solid var(--line);background:#fff;border-radius:11px;padding:11px 14px;font-weight:550;font-size:14.5px;color:var(--ink);text-align:center;text-decoration:none;display:inline-block}
+.btn.p{background:var(--brand);border-color:var(--brand);color:#fff}.btn.g{background:#16a34a;border-color:#16a34a;color:#fff}.btn.r{color:#b91c1c;border-color:#fecaca}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.fld{width:100%;border:1px solid var(--line);border-radius:11px;padding:12px;background:#fff;font-size:16px}
+.err{color:#b91c1c;font-size:13px;margin-top:8px}
+.hint{font-size:12.5px;color:var(--ink3)}
+.sheet{position:fixed;inset:0;background:var(--bg);z-index:30;overflow-y:auto;transform:translateY(100%);transition:transform .25s ease;padding-bottom:calc(30px + var(--safe))}
+.sheet.on{transform:none}
+.sheet .hd{position:sticky;top:0;background:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;z-index:2}
+.sheet .hd button{border:0;background:#f3f4f6;border-radius:9px;padding:7px 12px;font-size:14px}
+.sec h3{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--ink3);margin-bottom:8px}
+.desc{font-size:14px;color:#374151;line-height:1.6}.desc .h2{font-weight:650;color:var(--brand);margin:2px 0 6px}.desc .h3{font-weight:650;margin:12px 0 4px}.desc ul{margin:4px 0 6px 18px}.desc p{margin:0 0 6px}
+.req{display:flex;gap:10px;padding:8px 0;border-top:1px solid #f3f4f6}.req:first-child{border-top:0}
+.req .s{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:12px;flex:none}
+.sw{width:50px;height:30px;border-radius:16px;border:0;position:relative;flex:none}
+.sw i{position:absolute;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:left .15s}
+.toast{position:fixed;left:50%;bottom:calc(86px + var(--safe));transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:11px;font-size:14px;opacity:0;transition:opacity .2s;z-index:50;pointer-events:none;max-width:90%;text-align:center}
+.toast.on{opacity:1}
+.login{max-width:380px;margin:0 auto;padding:calc(40px + env(safe-area-inset-top)) 20px}
+.login .lgo{width:64px;height:64px;border-radius:16px;background:#0f2a44;color:#fff;display:grid;place-items:center;font-weight:700;font-size:22px;margin:0 auto 14px}
+.login h1{text-align:center;font-size:22px}.login p{text-align:center;color:var(--ink2);margin:6px 0 22px;font-size:14px}
+.login .fld{margin-bottom:10px}
+.empty{text-align:center;color:var(--ink3);padding:30px 10px}
+.plinks a{display:flex;justify-content:space-between;padding:12px 2px;border-top:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:14px}
+.plinks a:first-child{border-top:0}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="sheet" id="sheet"></div>
+<div class="toast" id="toast"></div>
+<script>
+const SB=supabase.createClient('https://ylqeoduvurojphxazxtm.supabase.co','sb_publishable_O68kpjYlhyq8yxBILH_Cfw_uM9DFDU_',{auth:{persistSession:true,autoRefreshToken:true}});
+const ST={pending:['Por revisar','#b45309','#fef3c7'],approved:['Aprobada','#1d4ed8','#dbeafe'],applied:['Aplicada','#0f766e','#ccfbf1'],interview:['Entrevista','#6d28d9','#ede9fe'],offer:['Oferta','#15803d','#dcfce7'],rejected:['Descartada','#b91c1c','#fee2e2'],closed:['Cerrada','#52525b','#f1f1f3']};
+const VERD={aplica:['Encajas: aplica','#15803d','#dcfce7','✓'],aplica_matices:['Aplica con matices','#b45309','#fef3c7','≈'],no_encaja:['Probablemente no encaja','#b91c1c','#fee2e2','✕']};
+const PIPE=['pending','approved','applied','interview','offer'];
+let jobs=[],profile=null,agents=[],searches=[],tab='home',seg='pending',cur=null,radar=null,authMode='login';
+const esc=s=>s==null?'':String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const days=d=>d?Math.max(0,Math.round((Date.now()-new Date(d+'T00:00:00'))/864e5)):null;
+const ago=n=>n==null?'':n===0?'hoy':n===1?'ayer':`hace ${n} días`;
+const COL=['#1F4E79','#0f766e','#7c3aed','#b45309','#be185d','#0369a1','#15803d','#9a3412'];
+const lc=s=>{let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))>>>0;return COL[h%COL.length];};
+const ini=s=>String(s||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase();
+const logo=j=>`<div class="lg" style="background:${lc(j.company)}">${esc(ini(j.company))}</div>`;
+const chip=(t,c,b)=>`<span class="chip" style="${c?`color:${c};background:${b}`:''}">${t}</span>`;
+const stc=s=>chip(ST[s]?.[0]||s,ST[s]?.[1],ST[s]?.[2]);
+const mode=j=>j.work_mode||(j.remote?'remoto':'presencial');
+const modec=j=>mode(j)==='remoto'?chip('Remoto','#15803d','#dcfce7'):mode(j)==='hibrido'?chip('Híbrido','#075985','#e0f2fe'):chip('Presencial');
+const salc=j=>j.salary_range?chip('€ '+esc(j.salary_range),'#9a5b00','#fff7e6'):chip('Salario no publicado','#9ca3af','#f3f4f6');
+const fitc=j=>j.match_score?chip(`Fit ${j.match_score}/10`,j.match_score>=8?'#15803d':j.match_score>=6?'#b45309':'#b91c1c',j.match_score>=8?'#dcfce7':j.match_score>=6?'#fef3c7':'#fee2e2'):'';
+const verc=j=>VERD[j.verdict]?chip(VERD[j.verdict][3]+' '+VERD[j.verdict][0],VERD[j.verdict][1],VERD[j.verdict][2]):'';
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600);}
+
+/* AUTH */
+async function boot(){const {data:{session}}=await SB.auth.getSession();if(session)return load();loginV();}
+SB.auth.onAuthStateChange((ev,s)=>{if(ev==='SIGNED_OUT')loginV();});
+function loginV(msg){document.getElementById('app').innerHTML=`<div class="login"><div class="lgo">AT</div><h1>Búsqueda de empleo</h1><p>${authMode==='login'?'Entra con tu email y tu contraseña.':'Crea tu acceso. Te llegará un email para confirmarlo.'}</p>
+  <input class="fld" id="em" type="email" autocomplete="email" placeholder="Email">
+  <input class="fld" id="pw" type="password" autocomplete="${authMode==='login'?'current-password':'new-password'}" placeholder="Contraseña${authMode==='signup'?' (mínimo 8 caracteres)':''}" onkeydown="if(event.key==='Enter')doAuth()">
+  <button class="btn p" style="width:100%" onclick="doAuth()">${authMode==='login'?'Entrar':'Crear acceso'}</button>
+  <div class="err" id="aerr">${msg?esc(msg):''}</div>
+  <p style="margin-top:18px"><a href="#" onclick="authMode=authMode==='login'?'signup':'login';loginV();return false">${authMode==='login'?'Primera vez: crear acceso':'Ya tengo acceso: entrar'}</a></p></div>`;}
+async function doAuth(){const em=document.getElementById('em').value.trim(),pw=document.getElementById('pw').value,er=document.getElementById('aerr');
+  if(!em||!pw){er.textContent='Escribe tu email y tu contraseña';return;}
+  if(authMode==='signup'){if(pw.length<8){er.textContent='La contraseña necesita al menos 8 caracteres';return;}
+    const {error}=await SB.auth.signUp({email:em,password:pw});if(error){er.textContent=error.message;return;}
+    authMode='login';loginV('Listo. Abre el email de confirmación que te ha llegado, pulsa el enlace (aunque la página a la que lleve no cargue, la cuenta queda confirmada) y vuelve aquí para entrar.');return;}
+  const {error}=await SB.auth.signInWithPassword({email:em,password:pw});
+  if(error){er.textContent=/confirm/i.test(error.message)?'Falta confirmar tu email: pulsa el enlace del email que te llegó.':'Email o contraseña incorrectos';return;}
+  load();}
+async function logout(){await SB.auth.signOut();}
+
+/* DATA */
+async function load(){
+  const [j,p,a,s]=await Promise.all([SB.from('jobs').select('*').order('found_date',{ascending:false}),SB.from('profile').select('*').eq('id',1).maybeSingle(),SB.from('agent_settings').select('*').order('sort'),SB.from('search_requests').select('*').order('created_at',{ascending:false}).limit(15)]);
+  if(j.error){document.getElementById('app').innerHTML=`<div class="login"><h1>Sin acceso</h1><p>${esc(j.error.message)}</p><button class="btn" style="width:100%" onclick="logout()">Salir</button></div>`;return;}
+  jobs=j.data||[];profile=p.data;agents=a.data||[];searches=s.data||[];
+  if(!profile&&!jobs.length){document.getElementById('app').innerHTML=`<div class="login"><h1>Sin acceso</h1><p>Esta cuenta no tiene permiso para ver los datos.</p><button class="btn" style="width:100%" onclick="logout()">Salir</button></div>`;return;}
+  render(); if(cur){jobs.find(x=>x.id===cur)?openJob(cur):closeSheet();}
+  clearTimeout(window._pt); if(searches.some(s=>['pendiente','procesando'].includes(s.status))) window._pt=setTimeout(()=>{if(!cur&&tab==='search')load();},searches.some(s=>s.status==='procesando')?5000:20000);
+}
+async function upd(table,patch,match,msg){const {error}=await SB.from(table).update(patch).match(match);if(error){toast('Error: '+error.message);return false;}toast(msg);await load();return true;}
+const cnt=s=>jobs.filter(j=>j.status===s).length;
+
+function render(){
+  const T=[['home','⌂','Inicio'],['jobs','☰','Ofertas'],['search','⌕','Buscar'],['agents','⚙','Agentes']];
+  const titles={home:'Hola, Arturo',jobs:'Ofertas',search:'Buscar ofertas',agents:'Agentes'};
+  let body=tab==='home'?homeV():tab==='jobs'?jobsV():tab==='search'?searchV():agentsV();
+  document.getElementById('app').innerHTML=`<div class="bar"><h1>${titles[tab]}<div class="sub">${tab==='home'?new Date().toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'}):''}</div></h1><button onclick="load().then(()=>toast('Actualizado'))">↻</button></div>
+  <div class="wrap">${body}</div>
+  <nav class="tabs">${T.map(([k,i,l])=>`<button class="${tab===k?'on':''}" onclick="tab='${k}';render();scrollTo(0,0)"><span class="i">${i}</span>${l}${k==='jobs'&&cnt('pending')?`<span class="bd">${cnt('pending')}</span>`:''}</button>`).join('')}</nav>`;
+}
+function homeV(){
+  const appr=jobs.filter(j=>j.status==='approved'),ready=appr.filter(j=>j.cv_path),noCv=appr.filter(j=>!j.cv_path);
+  const follow=jobs.filter(j=>j.status==='applied'&&!j.reply_type&&days(j.applied_date)>=10),iv=jobs.filter(j=>j.status==='interview');
+  const A=[];
+  if(cnt('pending'))A.push(['#fef3c7','✦',`${cnt('pending')} por revisar`,'Apruébalas o descártalas',`seg='pending';tab='jobs';render()`]);
+  if(iv.length)A.push(['#ede9fe','☎',`${iv.length} en entrevista`,iv.map(j=>esc(j.company)).join(', '),`openJob('${iv[0].id}')`]);
+  if(ready.length)A.push(['#dbeafe','➜',`${ready.length} lista${ready.length>1?'s':''} para aplicar`,ready.map(j=>esc(j.company)).join(', '),`openJob('${ready[0].id}')`]);
+  if(noCv.length)A.push(['#e0f2fe','✎',`${noCv.length} aprobada${noCv.length>1?'s':''} sin CV`,'Pídelo en Cowork en el Mac',`seg='approved';tab='jobs';render()`]);
+  if(follow.length)A.push(['#fee2e2','⏱','Sin respuesta tras 10+ días',follow.map(j=>esc(j.company)).join(', '),`openJob('${follow[0].id}')`]);
+  const top=jobs.filter(j=>j.status==='pending').sort((a,b)=>(b.match_score||0)-(a.match_score||0)).slice(0,3);
+  return `<div class="kp">${[['Por revisar',cnt('pending'),'pending'],['Aprobadas',cnt('approved'),'approved'],['Aplicadas',cnt('applied'),'applied'],['Entrevistas',cnt('interview'),'interview']].map(([l,n,s])=>`<div class="k" onclick="seg='${s}';tab='jobs';render()"><div class="l">${l}</div><div class="n" style="color:${ST[s][1]}">${n}</div></div>`).join('')}</div>
+  <div class="card"><h2>Qué hacer hoy</h2>${A.length?A.map(a=>`<div class="act" onclick="${a[4]}"><div class="ic" style="background:${a[0]}">${a[1]}</div><div style="flex:1"><div class="t">${a[2]}</div><div class="d">${a[3]}</div></div><span style="color:var(--ink3)">›</span></div>`).join(''):'<div class="empty">Todo al día</div>'}</div>
+  <div class="card"><h2>Mejores por revisar</h2>${top.length?top.map(jobRow).join(''):'<div class="empty">Nada pendiente</div>'}</div>`;
+}
+function jobRow(j){return `<div class="job" onclick="openJob('${j.id}')">${logo(j)}<div style="min-width:0;flex:1"><div class="tt">${esc(j.title)}</div><div class="cc">${esc(j.company)} · ${esc(j.region||j.location||'')}</div><div class="chips">${fitc(j)} ${verc(j)} ${modec(j)} ${salc(j)}</div></div></div>`;}
+function jobsV(){
+  const S=[['pending','Por revisar'],['approved','Aprobadas'],['applied','Aplicadas'],['interview','Entrevistas'],['offer','Ofertas'],['closed','Cerradas'],['rejected','Descartadas']];
+  let L=jobs.filter(j=>j.status===seg).sort((a,b)=>(b.match_score||0)-(a.match_score||0));
+  return `<div class="seg">${S.map(([k,l])=>`<button class="${seg===k?'on':''}" onclick="seg='${k}';render()">${l} ${cnt(k)}</button>`).join('')}</div>
+  ${L.length?L.map(jobRow).join(''):'<div class="empty">No hay ofertas aquí</div>'}`;
+}
+
+/* JOB SHEET */
+function md(s){const L=esc(s).split('\n');let o='',u=false;for(const l of L){const b=l.match(/^\s*[-*]\s+(.*)/);if(b){if(!u){o+='<ul>';u=true;}o+=`<li>${b[1]}</li>`;continue;}if(u){o+='</ul>';u=false;}
+  if(/^###\s/.test(l))o+=`<div class="h3">${l.slice(4)}</div>`;else if(/^##\s/.test(l))o+=`<div class="h2">${l.slice(3)}</div>`;else if(l.trim())o+=`<p>${l}</p>`;}return o+(u?'</ul>':'');}
+function openJob(id){
+  const j=jobs.find(x=>x.id===id);if(!j)return;cur=id;
+  const v=VERD[j.verdict],fb=j.fit_breakdown,R=Array.isArray(j.requirements)?j.requirements:[],P=Array.isArray(j.pitch)?j.pitch:[];
+  const dims=fb?Object.entries(fb):[],gaps=dims.filter(([k,d])=>d.req-d.you>=2),strong=dims.filter(([k,d])=>d.req>=6&&d.you>=d.req);
+  const ok=R.filter(r=>r.status==='ok').length,pct=R.length?Math.round((ok+.5*R.filter(r=>r.status==='partial').length)/R.length*100):null;
+  const ic={ok:['✓','#15803d','#dcfce7'],partial:['≈','#b45309','#fef3c7'],no:['✕','#b91c1c','#fee2e2']};
+  const A=[];
+  if(j.url)A.push(`<a class="btn p" href="${esc(j.url)}" target="_blank" rel="noopener">Abrir oferta ↗</a>`);
+  if(j.status==='pending')A.push(`<div class="row"><button class="btn g" onclick="setSt('approved')">✓ Aprobar</button><button class="btn r" onclick="showRej()">Descartar</button></div>`);
+  if(j.status==='approved')A.push(`<div class="row"><button class="btn g" onclick="setSt('applied')">He aplicado</button><button class="btn" onclick="setSt('pending')">A revisar</button></div>`);
+  if(j.status==='applied')A.push(`<div class="row"><button class="btn" style="color:#6d28d9" onclick="setSt('interview')">Entrevista</button><button class="btn r" onclick="setSt('closed')">Cerrado</button></div>`);
+  if(j.status==='interview')A.push(`<div class="row"><button class="btn g" onclick="setSt('offer')">Oferta recibida</button><button class="btn r" onclick="setSt('closed')">Cerrado</button></div>`);
+  if(['rejected','closed'].includes(j.status))A.push(`<button class="btn" onclick="setSt('pending')">Recuperar</button>`);
+  const sh=document.getElementById('sheet');
+  sh.innerHTML=`<div class="hd"><button onclick="closeSheet()">‹ Volver</button><span style="flex:1"></span>${stc(j.status)}</div>
+  <div class="wrap">
+   <div class="card"><div style="display:flex;gap:12px;align-items:center">${logo(j)}<div><div style="font-weight:650;font-size:17px;line-height:1.25">${esc(j.title)}</div><div style="color:var(--ink2);font-size:13.5px">${esc(j.company)} · ${esc(j.location||j.region||'')}</div></div></div>
+     <div class="chips" style="margin-top:10px">${fitc(j)} ${modec(j)} ${salc(j)} ${j.link_status==='abierta'?chip('✓ Link verificado','#15803d','#dcfce7'):j.link_status==='cerrada'?chip('Caducada','#b91c1c','#fee2e2'):''}</div>
+     <div style="display:grid;gap:8px;margin-top:12px">${A.join('')}</div><div id="rej"></div></div>
+   ${v||fb||R.length?`<div class="card sec"><h3>Análisis de encaje</h3>
+     ${v?`<div style="display:flex;gap:11px;align-items:center;background:${v[2]};border-radius:12px;padding:11px 12px;margin-bottom:10px"><div style="width:36px;height:36px;border-radius:50%;background:#fff;color:${v[1]};display:grid;place-items:center;font-weight:700;font-size:17px">${v[3]}</div><div><div style="font-weight:650;color:${v[1]}">${v[0]}</div><div style="font-size:12.5px;color:#3f3f46">Fit ${j.match_score||'-'}/10${pct!=null?` · cumples ${pct}% de los requisitos`:''}</div></div></div>`:''}
+     ${fb?`<div style="position:relative;height:300px"><canvas id="radar"></canvas></div><div class="hint" style="text-align:center">Azul: lo que piden · Verde: lo que aportas</div>`:''}
+     ${strong.length?`<div style="margin-top:10px;font-size:13px"><b style="color:#15803d">Puntos fuertes:</b> ${strong.map(([k])=>esc(k)).join(', ')}</div>`:''}
+     ${gaps.length?`<div style="margin-top:4px;font-size:13px"><b style="color:#b91c1c">Gaps:</b> ${gaps.map(([k,d])=>`${esc(k)} (${d.you} de ${d.req})`).join(', ')}</div>`:''}
+   </div>`:''}
+   ${R.length?`<div class="card sec"><h3>Requisitos</h3>${R.map(r=>{const c=ic[r.status]||ic.partial;return `<div class="req"><span class="s" style="background:${c[2]};color:${c[1]}">${c[0]}</span><div><div style="font-weight:550;font-size:14px">${esc(r.req)}</div><div style="font-size:12.8px;color:var(--ink2)">${esc(r.evidence||'')}</div></div></div>`;}).join('')}</div>`:''}
+   ${P.length?`<div class="card sec"><h3>Cómo venderte</h3><ul style="margin-left:18px;font-size:14px">${P.map(p=>`<li style="margin:4px 0">${esc(p)}</li>`).join('')}</ul></div>`:''}
+   ${j.match_reason?`<div class="card sec"><h3>Resumen del agente</h3><div style="font-size:14px;color:#374151">${esc(j.match_reason)}</div></div>`:''}
+   ${j.reply_type?`<div class="card sec"><h3>Respuesta por email</h3><div style="font-size:14px"><b>${esc(j.reply_type)}</b> · ${esc(j.last_reply_date||'')}<br>${esc(j.reply_summary||'')}</div>${j.reply_url?`<a href="${esc(j.reply_url)}" target="_blank" rel="noopener">Abrir correo ↗</a>`:''}</div>`:''}
+   ${j.cover_letter?`<div class="card sec"><h3>Cover letter</h3><div style="white-space:pre-wrap;font-size:14px;color:#374151" id="clt">${esc(j.cover_letter)}</div><button class="btn" style="margin-top:10px;width:100%" onclick="copyCl()">Copiar cover letter</button></div>`:''}
+   <div class="card sec"><h3>Notas</h3><textarea class="fld" id="nt" rows="3" placeholder="Contactos, siguiente paso…">${esc(j.notes||'')}</textarea><button class="btn" style="margin-top:8px;width:100%" onclick="saveNote()">Guardar nota</button></div>
+   <div class="card sec"><h3>Oferta completa</h3>${j.full_description||j.description?`<div class="desc">${md(j.full_description||j.description)}</div>`:'<div class="hint">No hay descripción guardada. Ábrela con el botón de arriba.</div>'}</div>
+   <div class="hint" style="text-align:center">Encontrada ${ago(days(j.found_date))}${j.source?' · '+esc(j.source):''}</div>
+  </div>`;
+  sh.classList.add('on');sh.scrollTop=0;drawRadar(j);
+}
+function closeSheet(){if(radar){radar.destroy();radar=null;}cur=null;document.getElementById('sheet').classList.remove('on');}
+function drawRadar(j){if(radar){radar.destroy();radar=null;}const el=document.getElementById('radar');if(!el||!window.Chart||!j.fit_breakdown)return;const E=Object.entries(j.fit_breakdown);
+  radar=new Chart(el,{type:'radar',data:{labels:E.map(e=>e[0].replace(' y ',' / ')),datasets:[{label:'Piden',data:E.map(e=>e[1].req),borderColor:'#2563eb',backgroundColor:'rgba(37,99,235,.12)',pointBackgroundColor:'#2563eb',borderWidth:2},{label:'Tú',data:E.map(e=>e[1].you),borderColor:'#16a34a',backgroundColor:'rgba(22,163,74,.22)',pointBackgroundColor:'#16a34a',borderWidth:2}]},
+   options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{r:{min:0,max:10,ticks:{display:false,stepSize:2},pointLabels:{font:{size:10},color:'#4b5563'}}}}});}
+function setSt(s){if(!cur)return;const p={status:s};if(s==='applied'){const j=jobs.find(x=>x.id===cur);if(!j.applied_date)p.applied_date=new Date().toISOString().slice(0,10);}upd('jobs',p,{id:cur},'Estado: '+ST[s][0]);}
+function showRej(){document.getElementById('rej').innerHTML=`<div style="margin-top:10px"><textarea class="fld" id="rr" rows="2" placeholder="¿Por qué? (opcional, ayuda al agente)"></textarea>
+  <div class="chips" style="margin:8px 0">${['Salario bajo','Presencial','Nivel junior','Sector','Requisito que no cumplo'].map(s=>`<button class="chip" style="border:0" onclick="document.getElementById('rr').value='${s}'">${s}</button>`).join('')}</div>
+  <button class="btn r" style="width:100%" onclick="doRej()">Descartar oferta</button></div>`;}
+function doRej(){upd('jobs',{status:'rejected',reject_reason:document.getElementById('rr').value.trim()||null},{id:cur},'Descartada');}
+function saveNote(){upd('jobs',{notes:document.getElementById('nt').value.trim()},{id:cur},'Nota guardada');}
+function copyCl(){navigator.clipboard.writeText(document.getElementById('clt').innerText).then(()=>toast('Copiada'),()=>toast('No se pudo copiar'));}
+
+/* SEARCH */
+let sMode='any';
+function links(q,m){const e=encodeURIComponent(q),L=[];
+  if(m!=='remote')L.push(['LinkedIn · Valencia',`https://www.linkedin.com/jobs/search/?keywords=${e}&location=Valencia%2C%20Comunidad%20Valenciana%2C%20Espa%C3%B1a&f_TPR=r604800`],['InfoJobs · Valencia',`https://www.infojobs.net/jobsearch/search-results/list.xhtml?keyword=${e}&provinceIds=46&sinceDate=_7_DAYS`],['Indeed · Valencia',`https://es.indeed.com/jobs?q=${e}&l=Valencia&fromage=7`]);
+  if(m!=='valencia')L.push(['LinkedIn · Remoto España',`https://www.linkedin.com/jobs/search/?keywords=${e}&location=Espa%C3%B1a&f_WT=2&f_TPR=r604800`],['LinkedIn · Remoto EMEA',`https://www.linkedin.com/jobs/search/?keywords=${e}&location=EMEA&f_WT=2&f_TPR=r604800`],['InfoJobs · Teletrabajo',`https://www.infojobs.net/jobsearch/search-results/list.xhtml?keyword=${e}&teleworkingIds=2&sinceDate=_7_DAYS`]);
+  L.push(['Glassdoor',`https://www.glassdoor.es/Empleo/empleos.htm?sc.keyword=${e}&fromAge=7`],['SpainJobs.io',`https://www.spainjobs.io/jobs/search?q=${e}`],['Google Empleos',`https://www.google.com/search?q=${e}+${m==='remote'?'remoto':m==='valencia'?'Valencia':'Valencia+OR+remoto'}&ibp=htl;jobs`]);return L;}
+function searchV(){const stl={pendiente:'En cola',procesando:'Buscando…',hecha:'Hecha'};
+  return `<div class="card"><input class="fld" id="sq" placeholder="Integration Manager">
+  <div class="seg" style="margin-top:10px">${[['any','Valencia o remoto'],['valencia','Valencia'],['remote','Remoto']].map(([k,l])=>`<button class="${sMode===k?'on':''}" onclick="const v=document.getElementById('sq').value;sMode='${k}';render();document.getElementById('sq').value=v">${l}</button>`).join('')}</div>
+  <div class="err" id="serr"></div>
+  <div style="display:grid;gap:8px;margin-top:6px"><button class="btn p" onclick="ask()">Que el agente busque y verifique</button><button class="btn" onclick="showL()">Ver enlaces a portales</button></div>
+  <div class="hint" style="margin-top:8px">Para que empiece, pulsa "Run now" en el Agente 5 en Scheduled o pídelo en Cowork. Verás el progreso aquí.</div><div id="pl" class="plinks" style="margin-top:8px"></div></div>
+  <div class="card"><h2>Búsquedas recientes</h2>${searches.length?searches.map(s=>`<div class="act"><div style="flex:1"><div class="t">${esc(s.query)}</div><div class="d">${stl[s.status]||s.status}${s.status==='hecha'?` · ${s.results??0} guardadas de ${s.candidates||0}`:''}${s.status==='procesando'&&s.current_step?` · ${esc(s.current_step)}`:''}</div>${(s.status!=='pendiente'&&Array.isArray(s.progress)&&s.progress.length)?`<div style="margin-top:6px;font-size:12.5px;color:#4b5563;max-height:${s.status==='procesando'?'none':'0'};overflow:hidden">${s.progress.slice().reverse().map(p=>`<div>• ${esc(p.msg)}</div>`).join('')}</div>`:''}</div></div>`).join(''):'<div class="empty">Ninguna todavía</div>'}</div>`;}
+function rq(){const v=document.getElementById('sq').value.trim();if(!v){document.getElementById('serr').textContent='Escribe un tipo de trabajo';return null;}return v;}
+function showL(){const v=rq();if(!v)return;document.getElementById('pl').innerHTML=links(v,sMode).map(([n,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener"><span>${esc(n)}</span><span>↗</span></a>`).join('');}
+async function ask(){const v=rq();if(!v)return;const {error}=await SB.from('search_requests').insert({query:v,work_mode:sMode});if(error){toast('Error: '+error.message);return;}toast('En cola: lánzala con Run now en el Agente 5');load();}
+
+/* AGENTS */
+function agentsV(){return agents.map(a=>`<div class="card" style="${a.enabled?'':'opacity:.85'}"><div style="display:flex;gap:10px;align-items:center"><div style="flex:1"><div style="font-weight:650">${esc(a.name)}</div><div class="hint">${esc(a.schedule||'')}</div></div>${chip(a.enabled?'Activo':'Apagado',a.enabled?'#15803d':'',a.enabled?'#dcfce7':'')}</div>
+  <div style="font-size:13px;color:var(--ink2);margin:8px 0">${esc(a.description||'')}</div>
+  <div class="act"><div style="flex:1"><div class="t">Ejecuciones</div><div class="d">${a.agent==='cv'?'Se lanza desde Cowork en el Mac':'Si lo apagas, no hace nada'}</div></div>${sw(a.enabled,`tog('${a.agent}','enabled')`)}</div>
+  ${a.agent!=='cv'?`<div class="act"><div style="flex:1"><div class="t">Avisos por email</div><div class="d">Trabaja igual pero no te escribe</div></div>${sw(a.notify,`tog('${a.agent}','notify')`,!a.enabled)}</div>`:''}
+  <div class="hint" style="padding-top:8px;border-top:1px solid var(--line)">Última ejecución: ${a.last_run?new Date(a.last_run).toLocaleString('es-ES',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'todavía no'}${a.last_summary?' · '+esc(a.last_summary):''}</div></div>`).join('')+
+  `<button class="btn" style="width:100%;margin-top:6px" onclick="logout()">Cerrar sesión</button>`;}
+function sw(on,fn,dis){return `<button class="sw" role="switch" aria-checked="${on}" ${dis?'disabled':''} onclick="${fn}" style="background:${on?'#16a34a':'#d1d5db'};opacity:${dis?.4:1}"><i style="left:${on?23:3}px"></i></button>`;}
+function tog(k,f){const a=agents.find(x=>x.agent===k);if(!a)return;upd('agent_settings',{[f]:!a[f]},{agent:k},f==='enabled'?(!a[f]?'Agente encendido':'Agente apagado'):(!a[f]?'Avisos activados':'Avisos desactivados'));}
+
+boot();
+</script>
+</body>
+</html>
