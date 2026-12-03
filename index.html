@@ -129,12 +129,14 @@ async function doAuth(){const em=document.getElementById('em').value.trim(),pw=d
 async function logout(){await SB.auth.signOut();}
 
 /* DATA */
+let _checked=false;
 async function load(){
   const [j,p,a,s]=await Promise.all([SB.from('jobs').select('*').order('found_date',{ascending:false}),SB.from('profile').select('*').eq('id',1).maybeSingle(),SB.from('agent_settings').select('*').order('sort'),SB.from('search_requests').select('*').order('created_at',{ascending:false}).limit(15)]);
   if(j.error){document.getElementById('app').innerHTML=`<div class="login"><h1>Sin acceso</h1><p>${esc(j.error.message)}</p><button class="btn" style="width:100%" onclick="logout()">Salir</button></div>`;return;}
   jobs=j.data||[];profile=p.data;agents=a.data||[];searches=s.data||[];
   if(!profile&&!jobs.length){document.getElementById('app').innerHTML=`<div class="login"><h1>Sin acceso</h1><p>Esta cuenta no tiene permiso para ver los datos.</p><button class="btn" style="width:100%" onclick="logout()">Salir</button></div>`;return;}
   render(); if(cur){jobs.find(x=>x.id===cur)?openJob(cur):closeSheet();}
+  if(!_checked){_checked=true;setTimeout(()=>checkOpen(true),800);}
   clearTimeout(window._pt); if(searches.some(s=>['pendiente','procesando'].includes(s.status))) window._pt=setTimeout(()=>{if(!cur&&tab==='search')load();},searches.some(s=>s.status==='procesando')?5000:20000);
 }
 async function upd(table,patch,match,msg){const {error}=await SB.from(table).update(patch).match(match);if(error){toast('Error: '+error.message);return false;}toast(msg);await load();return true;}
@@ -160,6 +162,7 @@ function homeV(){
   const top=jobs.filter(j=>j.status==='pending').sort((a,b)=>(b.match_score||0)-(a.match_score||0)).slice(0,3);
   return `<div class="kp">${[['Por revisar',cnt('pending'),'pending'],['Aprobadas',cnt('approved'),'approved'],['Aplicadas',cnt('applied'),'applied'],['Entrevistas',cnt('interview'),'interview']].map(([l,n,s])=>`<div class="k" onclick="seg='${s}';tab='jobs';render()"><div class="l">${l}</div><div class="n" style="color:${ST[s][1]}">${n}</div></div>`).join('')}</div>
   <div class="card"><h2>Qué hacer hoy</h2>${A.length?A.map(a=>`<div class="act" onclick="${a[4]}"><div class="ic" style="background:${a[0]}">${a[1]}</div><div style="flex:1"><div class="t">${a[2]}</div><div class="d">${a[3]}</div></div><span style="color:var(--ink3)">›</span></div>`).join(''):'<div class="empty">Todo al día</div>'}</div>
+  <button class="btn" style="width:100%;margin-bottom:12px" onclick="checkOpen(false)">↻ Comprobar que siguen abiertas</button>
   <div class="card"><h2>Mejores por revisar</h2>${top.length?top.map(jobRow).join(''):'<div class="empty">Nada pendiente</div>'}</div>`;
 }
 function jobRow(j){return `<div class="job" onclick="openJob('${j.id}')">${logo(j)}<div style="min-width:0;flex:1"><div class="tt">${esc(j.title)}</div><div class="cc">${esc(j.company)} · ${esc(j.region||j.location||'')}</div><div class="chips">${fitc(j)} ${verc(j)} ${modec(j)} ${salc(j)}</div></div></div>`;}
@@ -227,16 +230,153 @@ function links(q,m){const e=encodeURIComponent(q),L=[];
   if(m!=='remote')L.push(['LinkedIn · Valencia',`https://www.linkedin.com/jobs/search/?keywords=${e}&location=Valencia%2C%20Comunidad%20Valenciana%2C%20Espa%C3%B1a&f_TPR=r604800`],['InfoJobs · Valencia',`https://www.infojobs.net/jobsearch/search-results/list.xhtml?keyword=${e}&provinceIds=46&sinceDate=_7_DAYS`],['Indeed · Valencia',`https://es.indeed.com/jobs?q=${e}&l=Valencia&fromage=7`]);
   if(m!=='valencia')L.push(['LinkedIn · Remoto España',`https://www.linkedin.com/jobs/search/?keywords=${e}&location=Espa%C3%B1a&f_WT=2&f_TPR=r604800`],['LinkedIn · Remoto EMEA',`https://www.linkedin.com/jobs/search/?keywords=${e}&location=EMEA&f_WT=2&f_TPR=r604800`],['InfoJobs · Teletrabajo',`https://www.infojobs.net/jobsearch/search-results/list.xhtml?keyword=${e}&teleworkingIds=2&sinceDate=_7_DAYS`]);
   L.push(['Glassdoor',`https://www.glassdoor.es/Empleo/empleos.htm?sc.keyword=${e}&fromAge=7`],['SpainJobs.io',`https://www.spainjobs.io/jobs/search?q=${e}`],['Google Empleos',`https://www.google.com/search?q=${e}+${m==='remote'?'remoto':m==='valencia'?'Valencia':'Valencia+OR+remoto'}&ibp=htl;jobs`]);return L;}
-function searchV(){const stl={pendiente:'En cola',procesando:'Buscando…',hecha:'Hecha'};
-  return `<div class="card"><input class="fld" id="sq" placeholder="Integration Manager">
-  <div class="seg" style="margin-top:10px">${[['any','Valencia o remoto'],['valencia','Valencia'],['remote','Remoto']].map(([k,l])=>`<button class="${sMode===k?'on':''}" onclick="const v=document.getElementById('sq').value;sMode='${k}';render();document.getElementById('sq').value=v">${l}</button>`).join('')}</div>
+function searchV(){const stl={pendiente:'En cola para el agente',procesando:'Buscando…',hecha:'Hecha'};
+  return `<div class="card"><input class="fld" id="sq" placeholder="Product Manager logistics" value="${esc(window._lastQ||'')}" onkeydown="if(event.key==='Enter')runSearch()">
+  <div class="seg" style="margin-top:10px">${[['any','Valencia o remoto'],['valencia','Valencia'],['remote','Remoto']].map(([k,l])=>`<button class="${sMode===k?'on':''}" onclick="window._lastQ=document.getElementById('sq').value;sMode='${k}';render()">${l}</button>`).join('')}</div>
   <div class="err" id="serr"></div>
-  <div style="display:grid;gap:8px;margin-top:6px"><button class="btn p" onclick="ask()">Que el agente busque y verifique</button><button class="btn" onclick="showL()">Ver enlaces a portales</button></div>
-  <div class="hint" style="margin-top:8px">Para que empiece, pulsa "Run now" en el Agente 5 en Scheduled o pídelo en Cowork. Verás el progreso aquí.</div><div id="pl" class="plinks" style="margin-top:8px"></div></div>
-  <div class="card"><h2>Búsquedas recientes</h2>${searches.length?searches.map(s=>`<div class="act"><div style="flex:1"><div class="t">${esc(s.query)}</div><div class="d">${stl[s.status]||s.status}${s.status==='hecha'?` · ${s.results??0} guardadas de ${s.candidates||0}`:''}${s.status==='procesando'&&s.current_step?` · ${esc(s.current_step)}`:''}</div>${(s.status!=='pendiente'&&Array.isArray(s.progress)&&s.progress.length)?`<div style="margin-top:6px;font-size:12.5px;color:#4b5563;max-height:${s.status==='procesando'?'none':'0'};overflow:hidden">${s.progress.slice().reverse().map(p=>`<div>• ${esc(p.msg)}</div>`).join('')}</div>`:''}</div></div>`).join(''):'<div class="empty">Ninguna todavía</div>'}</div>`;}
-function rq(){const v=document.getElementById('sq').value.trim();if(!v){document.getElementById('serr').textContent='Escribe un tipo de trabajo';return null;}return v;}
+  <div style="display:grid;gap:8px;margin-top:6px"><button class="btn p" id="gobtn" onclick="runSearch()">⌕ Buscar ahora</button><button class="btn" onclick="showL()">Ver enlaces a portales</button></div>
+  <div class="hint" style="margin-top:8px">Busca al momento en freehire (LinkedIn, Workday, Greenhouse, SpainJobs y más), descarta lo que no encaja y guarda el resto en Por revisar con un análisis automático. El agente diario afina después ese análisis.</div>
+  <div id="live"></div><div id="pl" class="plinks" style="margin-top:8px"></div></div>
+  <div class="card"><h2>Búsquedas recientes</h2>${searches.length?searches.map(s=>{const P=Array.isArray(s.progress)?s.progress:[];const sv=P.filter(p=>p.kind==='saved'),ds=P.filter(p=>p.kind==='discard');
+    return `<div class="act" style="display:block"><div class="t">${esc(s.query)}</div><div class="d">${stl[s.status]||s.status}${s.status==='hecha'?` · ${s.results??0} guardadas de ${s.candidates||0}`:''}${s.status==='procesando'&&s.current_step?` · ${esc(s.current_step)}`:''}</div>
+    ${P.length&&s.status==='hecha'?`<details style="margin-top:6px"><summary style="font-size:13px;color:var(--brand2)">Ver ${sv.length} guardadas y ${ds.length} descartadas</summary>${resRows(sv,true)}${resRows(ds,false)}</details>`:''}</div>`;}).join(''):'<div class="empty">Ninguna todavía</div>'}</div>`;}
+function resRows(L,saved){return L.map(p=>`<div style="display:flex;gap:8px;padding:7px 0;border-top:1px solid #f3f4f6;font-size:13px"><span style="color:${saved?'#15803d':'#b91c1c'};font-weight:700">${saved?'★':'✕'}</span><div style="flex:1;min-width:0"><b>${esc(p.company||'')}</b> · ${esc(p.title||p.msg||'')}<div style="color:var(--ink2);font-size:12.5px">${esc(p.reason||'')}</div></div>${p.url?`<a href="${esc(p.url)}" target="_blank" rel="noopener">Ver</a>`:''}</div>`).join('');}
+function rq(){const v=document.getElementById('sq').value.trim();if(!v){document.getElementById('serr').textContent='Escribe un tipo de trabajo';return null;}document.getElementById('serr').textContent='';return v;}
 function showL(){const v=rq();if(!v)return;document.getElementById('pl').innerHTML=links(v,sMode).map(([n,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener"><span>${esc(n)}</span><span>↗</span></a>`).join('');}
-async function ask(){const v=rq();if(!v)return;const {error}=await SB.from('search_requests').insert({query:v,work_mode:sMode});if(error){toast('Error: '+error.message);return;}toast('En cola: lánzala con Run now en el Agente 5');load();}
+
+/* ---------- COMPROBAR QUE LAS OFERTAS SIGUEN ABIERTAS ---------- */
+async function checkOpen(silent){
+  const today=new Date().toISOString().slice(0,10);
+  const L=jobs.filter(j=>['pending','approved'].includes(j.status)&&(silent?j.last_checked!==today:true));
+  let closed=0,checked=0;
+  for(const j of L){
+    let isClosed=null;
+    try{
+      const slug=j.ext_id||((j.url||'').match(/freehire\.me\/jobs\/([^/?#]+)/)||[])[1];
+      const gh=(j.url||'').match(/greenhouse\.io\/([^/]+)\/jobs\/(\d+)/);
+      if(slug){const r=await fetch('https://freehire.me/api/v1/jobs/'+slug);if(r.status===404)isClosed=true;else if(r.ok){const d=(await r.json()).data;isClosed=!!d.closed_at;}}
+      else if(gh){const r=await fetch(`https://boards-api.greenhouse.io/v1/boards/${gh[1]}/jobs/${gh[2]}`);isClosed=r.status===404?true:r.ok?false:null;}
+    }catch(e){}
+    if(isClosed===null)continue; checked++;
+    if(isClosed){closed++;await SB.from('jobs').update({status:'closed',link_status:'cerrada',last_checked:today,notes:((j.notes||'')+' Cerrada por la empresa (detectado '+today+').').trim()}).eq('id',j.id);}
+    else await SB.from('jobs').update({link_status:'abierta',last_checked:today}).eq('id',j.id);
+  }
+  if(closed){toast(`${closed} oferta${closed>1?'s han':' ha'} cerrado: movida${closed>1?'s':''} a Cerradas`);await load();}
+  else if(!silent)toast(checked?`Comprobadas ${checked}: todas siguen abiertas`:'No hay ofertas comprobables');
+}
+
+/* ---------- MOTOR DE BÚSQUEDA EN LA PÁGINA ---------- */
+const FH='https://freehire.me/api/v1/jobs/search';
+const LANG=[['francés','french|français|francais'],['alemán','german|deutsch'],['neerlandés','dutch|nederlands'],['italiano','italian|italiano'],['portugués','portuguese|português|portugues'],['chino','mandarin|chinese'],['polaco','polish'],['sueco','swedish'],['danés','danish'],['noruego','norwegian'],['finés','finnish'],['japonés','japanese'],['coreano','korean'],['árabe','arabic'],['turco','turkish'],['ruso','russian']];
+const DIMS={"Integraciones y APIs":/\b(api|apis|edi|edifact|x12|integrat\w*|middleware|connector\w*|interface\w*|webhook\w*)\b/gi,
+ "Producto":/\b(product|roadmap|backlog|discovery|feature\w*|user stor\w*|prioriti\w*)\b/gi,
+ "Cliente y adopción":/\b(customer\w*|client\w*|onboarding|adoption|retention|account\w*|success)\b/gi,
+ "Delivery y programas":/\b(deliver\w*|program\w*|programme\w*|project\w*|implementation\w*|rollout|go-live|migration\w*)\b/gi,
+ "Stakeholders":/\b(stakeholder\w*|cross-functional|leadership|executive\w*|align\w*|influenc\w*)\b/gi,
+ "Técnico / código":/\b(python|java|javascript|typescript|sql|coding|code|developer|engineer\w*|kubernetes|aws|azure|gcp|react|golang|c\+\+)\b/gi};
+const DOMAIN=/\b(logistic\w*|supply chain|freight|shipping|transport\w*|maritime|ocean|container\w*|forward\w*|carrier\w*|warehouse\w*|wms|tms|customs|intermodal|port|terminal\w*|fleet)\b/gi;
+const LOWDOM=/\b(bank\w*|payment\w*|fintech|crypto\w*|blockchain|healthcare|clinical|pharma\w*|gaming|casino|insurance)\b/gi;
+const YOU={"Integraciones y APIs":9,"Producto":7,"Cliente y adopción":7,"Delivery y programas":9,"Stakeholders":8,"Técnico / código":5};
+const MINE=['api','edi','integration','integrations','stakeholder','agile','scrum','product','roadmap','backlog','logistics','supply chain','customer','client','program','programme','project','saas','jira','english','spanish','cross-functional','delivery','enterprise','sap','power bi','automation','ai','onboarding','implementation','b2b','freight','shipping','transport','ocean','erp','process','data','reporting','kpi','team','leadership','management','manager','communication','sql'];
+const htmlText=h=>{const d=new DOMParser().parseFromString(h||'','text/html');return (d.body.textContent||'').replace(/\s+/g,' ').trim();};
+function htmlMd(h){const d=new DOMParser().parseFromString(h||'','text/html');let o='';
+  const walk=n=>{for(const c of n.childNodes){if(c.nodeType===3){const t=c.textContent.replace(/\s+/g,' ');if(t.trim())o+=t;continue;}if(c.nodeType!==1)continue;const tg=c.tagName;
+    if(/^H[12]$/.test(tg)){o+='\n## '+c.textContent.trim()+'\n';continue;} if(/^H[3-6]$/.test(tg)){o+='\n### '+c.textContent.trim()+'\n';continue;}
+    if(tg==='LI'){o+='\n- '+c.textContent.replace(/\s+/g,' ').trim();continue;} if(tg==='BR'){o+='\n';continue;}
+    if(tg==='P'||tg==='DIV'||tg==='UL'||tg==='OL'){walk(c);o+='\n';continue;} if(tg==='STRONG'||tg==='B'){o+='**'+c.textContent.trim()+'** ';continue;} walk(c);}};
+  walk(d.body);return o.replace(/\n{3,}/g,'\n\n').trim();}
+const isVal=j=>/val[eè]ncia|paterna|burjassot|alboraya|sagunto|torrent|manises|gandia|castell[oó]/i.test([j.location,(j.cities||[]).join(' '),(j.metros||[]).join(' ')].join(' '));
+const isRemote=j=>j.work_mode==='remote'||j.remote===true;
+const remoteOk=j=>(j.countries||[]).includes('es')||(j.regions||[]).some(r=>['eu','global'].includes(r));
+function langReq(t){for(const [n,re] of LANG){const r=new RegExp(`((fluent|native|proficien\\w*|speaker|business[- ]level|c1|c2|b2|required|must)[^.]{0,40}\\b(${re})\\b|\\b(${re})\\b[^.]{0,30}(speaker|fluent|native|required|c1|c2|b2|proficien\\w*|mandatory))`,'i');if(r.test(t))return n;}return null;}
+const hits=(t,re)=>(t.match(re)||[]).length;
+function analyse(j,query){
+  const text=(j.title+' '+htmlText(j.description)+' '+((j.enrichment?.requirements||[]).map(r=>r.text).join(' '))).toLowerCase();
+  const title=(j.title||'').toLowerCase(), cityTxt=j.location||(j.cities||[]).join(', ')||(j.countries||[]).join(', ').toUpperCase();
+  if(j.closed_at) return {skip:'Oferta cerrada'};
+  if(isRemote(j)&&!remoteOk(j)) return {skip:'Remoto pero no abierto a España/Europa'};
+  if(!isRemote(j)&&!isVal(j)) return {skip:`${j.work_mode==='hybrid'?'Híbrido':'Presencial'} en ${cityTxt||'otra ciudad'}`};
+  if(sMode==='valencia'&&!isVal(j)) return {skip:'No es en Valencia'};
+  if(sMode==='remote'&&!isRemote(j)) return {skip:'No es remoto'};
+  const lg=langReq(text); if(lg) return {skip:`Requiere ${lg}`};
+  const yrs=j.enrichment?.experience_years_min;
+  if(/\b(junior|intern|internship|trainee|graduate|becari\w*|prácticas)\b/.test(title)||(yrs!=null&&yrs<=2)) return {skip:'Nivel junior'};
+  if(/\b(software engineer|developer|desarrollador|data scientist|machine learning engineer|devops)\b/.test(title)) return {skip:'Rol de desarrollo, no de producto/programa'};
+  if(j.reality?.fake_freshness) return {skip:'Anuncio reciclado (fecha falsa)'};
+  const fb={};
+  for(const [k,re] of Object.entries(DIMS)){const h=hits(text,re);fb[k]={req:Math.min(10,Math.round(2+h*0.9)),you:YOU[k]};}
+  const dom=hits(text,DOMAIN), low=hits(text,LOWDOM);
+  fb["Dominio del sector"]={req:dom>=3||low>=3?8:5,you:dom>=3?8:low>=3?3:5};
+  fb["Ubicación e idioma"]={req:isRemote(j)?6:8,you:10};
+  let s=1.5;
+  if(/\b(product (manager|owner|lead)|program(me)? manager|technical program|customer success|implementation|integration|technical account|delivery (manager|lead)|transformation|solutions? manager|operations product)\b/.test(title))s+=2.5;
+  const qw=query.toLowerCase().split(/\s+/).filter(w=>w.length>2); s+=Math.min(1,qw.filter(w=>title.includes(w)).length*0.4);
+  s+=Math.min(1.5,dom*0.25); s+=Math.min(1,hits(text,DIMS["Integraciones y APIs"])*0.2);
+  if(/\bsaas|b2b\b/.test(text))s+=0.5; if(/\bstakeholder|agile|scrum\b/.test(text))s+=0.5;
+  if(low>=3)s-=1.5; if(fb["Técnico / código"].req>=8)s-=1.5; if(yrs!=null&&yrs>=10)s-=0.5;
+  const score=Math.max(1,Math.min(8,Math.round(s)));
+  const reqs=(j.enrichment?.requirements||[]).slice(0,6).map(r=>{const t=r.text.toLowerCase();const m=MINE.filter(w=>t.includes(w));
+    const bad=langReq(t)||/\b(degree in (finance|accounting|law|medicine)|phd|security clearance)\b/.test(t);
+    return {req:r.text.length>140?r.text.slice(0,137)+'…':r.text,status:bad?'no':m.length>=2?'ok':m.length===1?'partial':'partial',evidence:bad?'No encaja con tu perfil':m.length?'Coincide con tu experiencia en: '+m.slice(0,4).join(', '):'Revísalo: no aparece directamente en tu perfil'};});
+  const gaps=Object.entries(fb).filter(([k,d])=>d.req-d.you>=2).map(([k])=>k);
+  const verdict=score>=7&&!gaps.length?'aplica':score>=5?'aplica_matices':'no_encaja';
+  const why=[dom>=3?'sector logístico/supply chain':null,hits(text,DIMS["Integraciones y APIs"])>=2?'integraciones/APIs':null,isRemote(j)?'remoto':isVal(j)?'en Valencia':null].filter(Boolean);
+  return {score,fb,reqs,verdict,reason:`Análisis automático: ${why.length?'encaja por '+why.join(', '):'encaje por el tipo de rol'}${gaps.length?'. Gaps: '+gaps.join(', '):''}. El agente lo revisará con más detalle.`};
+}
+async function fhSearch(params){const u=FH+'?'+new URLSearchParams(params);const r=await fetch(u);if(!r.ok)throw new Error('freehire '+r.status);return (await r.json()).data||[];}
+function variants(q){const b=q.trim();const v=[b];const l=b.toLowerCase();
+  if(/product manager/.test(l))v.push(b.replace(/product manager/i,'product owner'),b.replace(/product manager/i,'technical product manager'));
+  if(/logistic/.test(l))v.push(b.replace(/logistics?/i,'supply chain'),b.replace(/logistics?/i,'freight'));
+  if(/integration/.test(l))v.push(b.replace(/integration/i,'implementation'),b+' API');
+  if(/program/.test(l))v.push(b.replace(/program(me)?/i,'delivery'));
+  return [...new Set(v)].slice(0,4);}
+async function runSearch(){
+  const q=rq(); if(!q) return; window._lastQ=q;
+  const btn=document.getElementById('gobtn'); btn.disabled=true; btn.textContent='Buscando…';
+  const live=document.getElementById('live'); const P=[]; let row=null;
+  const log=async(msg,kind='info',extra={})=>{P.push({ts:new Date().toISOString(),msg,kind,...extra});
+    live.innerHTML=`<div style="margin-top:12px;max-height:340px;overflow:auto;border-top:1px solid var(--line);padding-top:8px">${P.slice().reverse().map(p=>`<div style="font-size:12.8px;padding:3px 0;color:${p.kind==='saved'?'#15803d':p.kind==='discard'?'#b91c1c':'#374151'}">${p.kind==='saved'?'★':p.kind==='discard'?'✕':p.kind==='done'?'✓':'•'} ${esc(p.company?p.company+' · '+p.title+(p.reason?' — '+p.reason:''):p.msg)}</div>`).join('')}</div>`;
+    if(row) await SB.from('search_requests').update({progress:P,current_step:msg,candidates:P.filter(p=>p.kind==='saved'||p.kind==='discard').length}).eq('id',row);};
+  try{
+    const ins=await SB.from('search_requests').insert({query:q,work_mode:sMode,status:'procesando',started_at:new Date().toISOString()}).select('id').single();
+    if(ins.error) throw new Error(ins.error.message); row=ins.data.id;
+    await log(`Buscando «${q}» (${sMode==='any'?'Valencia o remoto':sMode==='valencia'?'Valencia':'remoto'})`);
+    const V=variants(q), seen=new Map();
+    for(const v of V){
+      const sets=[]; if(sMode!=='remote')sets.push({q:v,countries:'es',open_within_days:45,limit:50});
+      if(sMode!=='valencia')sets.push({q:v,work_mode:'remote',regions:'eu',open_within_days:45,limit:50});
+      for(const p of sets){const L=await fhSearch(p);L.forEach(j=>{if(!seen.has(j.public_slug))seen.set(j.public_slug,j);});
+        await log(`freehire · «${v}» ${p.work_mode?'remoto Europa':'España'}: ${L.length} resultados`,'search');}
+    }
+    const known=new Set(jobs.map(j=>j.ext_id).filter(Boolean)), knownUrl=new Set(jobs.map(j=>j.url));
+    const cand=[...seen.values()];
+    await log(`${cand.length} ofertas distintas. Filtrando y puntuando…`);
+    let saved=0; const toSave=[];
+    for(const j of cand){
+      const url='https://freehire.me/jobs/'+j.public_slug;
+      if(known.has(j.public_slug)||knownUrl.has(url)){continue;}
+      const a=analyse(j,q);
+      if(a.skip){P.push({ts:new Date().toISOString(),kind:'discard',company:j.company,title:j.title,url,reason:a.skip});continue;}
+      if(a.score<5){P.push({ts:new Date().toISOString(),kind:'discard',company:j.company,title:j.title,url,reason:`Encaje bajo (${a.score}/10)`});continue;}
+      toSave.push({j,a,url});
+    }
+    toSave.sort((x,y)=>y.a.score-x.a.score);
+    for(const {j,a,url} of toSave.slice(0,25)){
+      const rec={title:j.title,company:j.company,location:[j.location,(j.cities||[]).join(', ')].filter(Boolean)[0]||(isRemote(j)?'Remoto':''),remote:isRemote(j),work_mode:isRemote(j)?'remoto':j.work_mode==='hybrid'?'hibrido':'presencial',
+        region:isVal(j)?'Valencia':isRemote(j)?((j.countries||[]).includes('es')?'Remoto España':'Remoto EMEA'):'Otro',url,source:'freehire ('+(j.source||'')+')',salary_range:null,
+        match_score:a.score,match_reason:a.reason,fit_breakdown:a.fb,requirements:a.reqs,verdict:a.verdict,pitch:null,status:'pending',found_date:new Date().toISOString().slice(0,10),
+        link_status:'abierta',last_checked:new Date().toISOString().slice(0,10),search_query:q,full_description:`## ${j.title} · ${j.company}\n\n`+htmlMd(j.description),description:j.enrichment?.summary||null,analysis_source:'auto',ext_id:j.public_slug};
+      const r=await SB.from('jobs').insert(rec);
+      if(!r.error){saved++;P.push({ts:new Date().toISOString(),kind:'saved',company:j.company,title:j.title,url,reason:`Fit ${a.score}/10 · ${rec.work_mode}`});}
+    }
+    if(toSave.length>25)P.push({ts:new Date().toISOString(),kind:'info',msg:`Guardadas las 25 mejores; ${toSave.length-25} más con encaje parecido no se han guardado`});
+    await log(`Terminado: ${cand.length} revisadas, ${saved} guardadas`,'done');
+    await SB.from('search_requests').update({status:'hecha',results:saved,processed_at:new Date().toISOString(),current_step:'Terminado',progress:P,candidates:cand.length}).eq('id',row);
+    toast(`${saved} ofertas nuevas en Por revisar`);
+  }catch(e){await log('Error: '+e.message,'discard');if(row)await SB.from('search_requests').update({status:'hecha',results:0,current_step:'Error: '+e.message}).eq('id',row);toast('Error en la búsqueda');}
+  btn.disabled=false; btn.textContent='⌕ Buscar ahora';
+  await load(); tab='search'; render();
+}
 
 /* AGENTS */
 function agentsV(){return agents.map(a=>`<div class="card" style="${a.enabled?'':'opacity:.85'}"><div style="display:flex;gap:10px;align-items:center"><div style="flex:1"><div style="font-weight:650">${esc(a.name)}</div><div class="hint">${esc(a.schedule||'')}</div></div>${chip(a.enabled?'Activo':'Apagado',a.enabled?'#15803d':'',a.enabled?'#dcfce7':'')}</div>
