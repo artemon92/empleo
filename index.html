@@ -97,14 +97,27 @@ const verc=j=>VERD[j.verdict]?chip(VERD[j.verdict][3]+' '+VERD[j.verdict][0],VER
 function toast(m){const t=document.getElementById('toast');t.textContent=m;t.classList.add('on');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('on'),2600);}
 
 /* AUTH */
-async function boot(){const {data:{session}}=await SB.auth.getSession();if(session)return load();loginV();}
-SB.auth.onAuthStateChange((ev,s)=>{if(ev==='SIGNED_OUT')loginV();});
+async function boot(){if(/type=recovery/.test(location.hash))return;const {data:{session}}=await SB.auth.getSession();if(session)return load();loginV();}
+SB.auth.onAuthStateChange((ev,s)=>{if(ev==='SIGNED_OUT')loginV();if(ev==='PASSWORD_RECOVERY')newPassV();});
+const HERE=location.origin+location.pathname;
+async function forgot(){const em=document.getElementById('em').value.trim(),er=document.getElementById('aerr');
+  if(!em){er.textContent='Escribe primero tu email';return;}
+  const {error}=await SB.auth.resetPasswordForEmail(em,{redirectTo:HERE});
+  er.style.color=error?'#b91c1c':'#15803d';er.textContent=error?error.message:'Te he enviado un email para cambiar la contraseña. Ábrelo en este mismo dispositivo.';}
+function newPassV(){document.getElementById('app').innerHTML=`<div class="login"><div class="lgo">AT</div><h1>Nueva contraseña</h1><p>Elige tu nueva contraseña (mínimo 8 caracteres).</p>
+  <input class="fld" id="np" type="password" autocomplete="new-password" placeholder="Nueva contraseña">
+  <button class="btn p" style="width:100%" onclick="setPass()">Guardar y entrar</button><div class="err" id="perr"></div></div>`;}
+async function setPass(){const p=document.getElementById('np').value,er=document.getElementById('perr');
+  if(p.length<8){er.textContent='Mínimo 8 caracteres';return;}
+  const {error}=await SB.auth.updateUser({password:p});if(error){er.textContent=error.message;return;}
+  history.replaceState(null,'',HERE);toast('Contraseña cambiada');load();}
 function loginV(msg){document.getElementById('app').innerHTML=`<div class="login"><div class="lgo">AT</div><h1>Búsqueda de empleo</h1><p>${authMode==='login'?'Entra con tu email y tu contraseña.':'Crea tu acceso. Te llegará un email para confirmarlo.'}</p>
   <input class="fld" id="em" type="email" autocomplete="email" placeholder="Email">
   <input class="fld" id="pw" type="password" autocomplete="${authMode==='login'?'current-password':'new-password'}" placeholder="Contraseña${authMode==='signup'?' (mínimo 8 caracteres)':''}" onkeydown="if(event.key==='Enter')doAuth()">
   <button class="btn p" style="width:100%" onclick="doAuth()">${authMode==='login'?'Entrar':'Crear acceso'}</button>
   <div class="err" id="aerr">${msg?esc(msg):''}</div>
-  <p style="margin-top:18px"><a href="#" onclick="authMode=authMode==='login'?'signup':'login';loginV();return false">${authMode==='login'?'Primera vez: crear acceso':'Ya tengo acceso: entrar'}</a></p></div>`;}
+  ${authMode==='login'?`<p style="margin-top:14px"><a href="#" onclick="forgot();return false">¿Has olvidado tu contraseña?</a></p>`:''}
+  <p style="margin-top:10px"><a href="#" onclick="authMode=authMode==='login'?'signup':'login';loginV();return false">${authMode==='login'?'Primera vez: crear acceso':'Ya tengo acceso: entrar'}</a></p></div>`;}
 async function doAuth(){const em=document.getElementById('em').value.trim(),pw=document.getElementById('pw').value,er=document.getElementById('aerr');
   if(!em||!pw){er.textContent='Escribe tu email y tu contraseña';return;}
   if(authMode==='signup'){if(pw.length<8){er.textContent='La contraseña necesita al menos 8 caracteres';return;}
