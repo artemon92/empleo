@@ -148,7 +148,7 @@ async function logout(){await SB.auth.signOut();}
 /* ===== DATA ===== */
 async function load(first){
   const q=await Promise.all([SB.from('jobs').select('*').order('found_date',{ascending:false}),SB.from('profile').select('*').eq('id',1).maybeSingle(),SB.from('agent_settings').select('*').order('sort'),
-    SB.from('search_requests').select('*').order('created_at',{ascending:false}).limit(20),SB.from('saved_searches').select('*').order('created_at'),SB.from('interviews').select('*').order('at'),SB.from('job_docs').select('id,job_id,kind,filename,mime,created_at').order('created_at',{ascending:false})]);
+    SB.from('search_requests').select('*').order('created_at',{ascending:false}).limit(20),SB.from('saved_searches').select('*').order('created_at'),SB.from('interviews').select('*').order('at'),SB.from('job_docs').select('id,job_id,kind,filename,mime,label,created_at').order('created_at',{ascending:false})]);
   if(q[0].error){document.getElementById('root').innerHTML=`<div class="login"><h1>Sin acceso</h1><p>${esc(q[0].error.message)}</p><button class="btn" style="width:100%" onclick="logout()">Salir</button></div>`;return;}
   [D.jobs,D.profile,D.agents,D.searches,D.saved,D.ivs,D.docs]=q.map(r=>r.data||[]);D.profile=q[1].data;
   if(!D.profile){document.getElementById('root').innerHTML=`<div class="login"><h1>Sin acceso</h1><p>Esta cuenta no tiene permiso para ver los datos.</p><button class="btn" style="width:100%" onclick="logout()">Salir</button></div>`;return;}
@@ -356,8 +356,24 @@ async function checkNow(){toast('Comprobando…');try{const r=await fn({action:'
 /* ===== PROFILE ===== */
 const KEYS={target_roles:'Roles objetivo',target_locations:'Ubicaciones',strengths:'Fortalezas',weaknesses:'Gaps / debilidades',search_keywords:'Keywords del buscador'};
 function profileV(){const P=D.profile;const box=k=>`<div class="card"><h2>${KEYS[k]}</h2><div class="tags">${(P[k]||[]).map((x,i)=>`<span class="tag">${esc(x)}<button aria-label="Quitar" onclick="rmItem('${k}',${i})">×</button></span>`).join('')||'<span class="hint">Vacío</span>'}</div><div class="addt"><input class="fld" id="add-${k}" placeholder="Añadir…" onkeydown="if(event.key==='Enter')addItem('${k}')"><button class="btn" onclick="addItem('${k}')">Añadir</button></div></div>`;
-  return head('Mi perfil','Los agentes y el buscador usan esto para decidir qué ofertas te enseñan.')+`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">${Object.keys(KEYS).map(box).join('')}
+  return head('Mi perfil','Tus CVs y lo que usan los agentes para decidir qué ofertas te enseñan.')+cvsCard()+`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))">${Object.keys(KEYS).map(box).join('')}
   <div class="card"><h2>Salario mínimo</h2><div class="addt"><input class="fld" id="sal" type="number" step="1000" value="${P.target_salary_min||70000}"><button class="btn" onclick="upd('profile',{target_salary_min:parseInt(document.getElementById('sal').value)||0},{id:1},'Guardado')">Guardar</button></div><div class="hint" style="margin-top:6px">Se descartan las ofertas con salario publicado claramente por debajo.</div></div></div>`;}
+const KIND={cv_pdf:['PDF','#b91c1c','#fee2e2'],cv_docx:['Word','#1d4ed8','#dbeafe'],cover_letter:['Cover letter','#6d28d9','#ede9fe']};
+function cvsCard(){const G={};for(const d of D.docs){const j=D.jobs.find(x=>x.id===d.job_id);const k=j?j.id:'g:'+(d.label||d.filename.replace(/\.(pdf|docx|txt)$/i,''));
+   (G[k]=G[k]||{j,label:j?`${j.company} · ${j.title}`:(d.label||d.filename),items:[],at:d.created_at}).items.push(d);}
+  const L=Object.values(G).sort((a,b)=>a.at<b.at?1:-1);
+  return `<div class="card"><h2>Mis CVs <span class="m">${D.docs.length} archivo${D.docs.length===1?'':'s'}</span></h2>
+   ${L.length?L.map(g=>`<div class="act" style="cursor:default;align-items:flex-start"><div class="ic" style="background:#e0f2fe">📄</div><div style="flex:1;min-width:0"><div class="t" ${g.j?`style="cursor:pointer" onclick="openJob('${g.j.id}')"`:''}>${esc(g.label)}</div>
+     <div class="d">${g.j?stc(g.j.status)+' · ':'CV general · '}${ago(days(g.at))}</div>
+     <div class="chips">${g.items.map(d=>{const k=KIND[d.kind]||['Archivo'];return `<button class="chip" style="border:0;cursor:pointer;${k[1]?`color:${k[1]};background:${k[2]}`:''}" onclick="dlDoc('${d.id}')">⬇ ${k[0]}</button>`;}).join('')}
+     ${g.items.map(d=>`<button class="chip" style="border:0;cursor:pointer" title="Borrar ${esc(d.filename)}" onclick="if(confirm('¿Borrar ${esc(d.filename)}?'))delDoc('${d.id}')">✕ ${(KIND[d.kind]||['Archivo'])[0]}</button>`).join('')}</div></div></div>`).join('')
+    :'<div class="hint">Todavía no hay CVs aquí. Sube tu CV general abajo; los CVs adaptados a cada oferta los sube el agente de CV o los puedes subir desde la ficha de la oferta.</div>'}
+   <div class="addt" style="flex-wrap:wrap"><input class="fld" id="cvlabel" style="flex:1;min-width:180px" placeholder="Nombre (ej. CV general Product Manager)"><label class="btn p">⬆ Subir CV<input type="file" accept=".pdf,.docx" multiple style="display:none" onchange="uploadGeneral(this)"></label></div></div>`;}
+async function uploadGeneral(inp){const lab=document.getElementById('cvlabel').value.trim();let n=0;
+  for(const f of inp.files){if(f.size>5e6){toast(f.name+': máximo 5 MB');continue;}
+   const {error}=await SB.from('job_docs').insert({job_id:null,label:lab||f.name.replace(/\.(pdf|docx)$/i,'').replace(/_/g,' '),kind:/\.pdf$/i.test(f.name)?'cv_pdf':'cv_docx',filename:f.name,mime:f.type||'application/octet-stream',data:hexOf(await f.arrayBuffer())});
+   if(error){toast('Error: '+error.message);return;}n++;}
+  toast(n+' archivo'+(n===1?'':'s')+' subido'+(n===1?'':'s'));load();}
 function addItem(k){const v=document.getElementById('add-'+k).value.trim();if(!v)return;upd('profile',{[k]:[...(D.profile[k]||[]),v]},{id:1},'Añadido');}
 function rmItem(k,i){const a=[...(D.profile[k]||[])];a.splice(i,1);upd('profile',{[k]:a},{id:1},'Quitado');}
 
@@ -371,7 +387,7 @@ function settingsV(){const P=D.profile,standalone=window.matchMedia('(display-mo
    <div class="hint" style="margin-bottom:10px">Estado: ${perm==='granted'?'activadas':perm==='denied'?'bloqueadas en la configuración del navegador':'sin activar'}. Te aviso de ofertas con fit alto, respuestas de empresas, ofertas que se cierran y el resumen de las búsquedas diarias.</div>
    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn p" onclick="enablePush()">🔔 Activar en este dispositivo</button><button class="btn" onclick="fn({action:'test_push'}).then(r=>toast(r.sent?'Enviada':'No hay dispositivos suscritos')).catch(e=>toast(e.message))">Enviar prueba</button></div>
    <div style="display:flex;align-items:center;gap:10px;margin-top:12px"><label class="lb" style="margin:0">Avisar de ofertas a partir de fit</label><select class="fld" style="width:80px" onchange="upd('profile',{notify_min_fit:+this.value},{id:1},'Guardado')">${[6,7,8,9].map(n=>`<option ${n==(P.notify_min_fit||8)?'selected':''}>${n}</option>`).join('')}</select></div></div>
-  <div class="card" style="display:flex;align-items:center;gap:10px;cursor:pointer" onclick="go('profile')"><div style="flex:1"><b>Mi perfil</b><div class="hint">Roles, ubicaciones, fortalezas, salario mínimo</div></div>›</div>
+  <div class="card" style="display:flex;align-items:center;gap:10px;cursor:pointer" onclick="go('profile')"><div style="flex:1"><b>Mi perfil y mis CVs</b><div class="hint">${D.docs.length} CVs · roles, ubicaciones, fortalezas, salario mínimo</div></div>›</div>
   ${D.agents.map(a=>`<div class="card" style="${a.enabled?'':'opacity:.85'}"><div style="display:flex;gap:10px;align-items:center"><div style="flex:1"><div style="font-weight:650">${esc(a.name)}</div><div class="hint">${esc(a.schedule||'')}</div></div>${chip(a.enabled?'Activo':'Apagado',a.enabled?'#15803d':'',a.enabled?'#dcfce7':'')}</div>
    <div style="font-size:13px;color:var(--ink2);margin:8px 0">${esc(a.description||'')}</div>
    <div class="act" style="cursor:default"><div style="flex:1"><div class="t">Ejecuciones</div></div>${sw(a.enabled,`togAg('${a.agent}','enabled')`)}</div>
