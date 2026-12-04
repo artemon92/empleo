@@ -208,21 +208,45 @@ function bindDnD(){document.querySelectorAll('.kc').forEach(c=>c.addEventListene
    col.addEventListener('drop',e=>{e.preventDefault();col.classList.remove('over');const id=e.dataTransfer.getData('text/plain');const j=D.jobs.find(x=>x.id===id);if(j&&j.status!==col.dataset.st)setSt(col.dataset.st,id);});});}
 
 /* ===== JOBS ===== */
-function jobsV(){const regions=[...new Set(D.jobs.map(j=>j.region).filter(Boolean))].sort();const o=(v,l,c)=>`<option value="${esc(v)}" ${c===v?'selected':''}>${esc(l)}</option>`;
+/* facetas: cada una devuelve el valor de la oferta para ese filtro */
+const ES_RE=/espa[ñn]a|spain|madrid|barcelona|valencia|sevilla|m[aá]laga|bilbao|zaragoza|alicante|\bES\b/i;
+const zone=j=>{const r=j.region||'',l=j.location||'';if(r==='Valencia'||/val[eè]ncia/i.test(l))return 'Valencia';if(/Espa/.test(r)||ES_RE.test(l))return 'España (otras ciudades o remoto)';if(/EMEA|Europa/i.test(r)||/europe|emea|\bEU\b|remote/i.test(l))return 'Europa / EMEA';return 'Otro';};
+const FACETS={
+  mode:['Modalidad',j=>({remoto:'Remoto',hibrido:'Híbrido',presencial:'Presencial'})[mode(j)]||'Presencial',['Remoto','Híbrido','Presencial']],
+  zone:['Dónde',zone,['Valencia','España (otras ciudades o remoto)','Europa / EMEA','Otro']],
+  sal:['Salario',j=>j.salary_range?'Publicado':j.salary_estimate?'Estimado':'Sin dato',['Publicado','Estimado','Sin dato']],
+  fit:['Fit',j=>(j.match_score||0)>=8?'8 o más':(j.match_score||0)>=7?'7':(j.match_score||0)>=6?'6':'5 o menos',['8 o más','7','6','5 o menos']],
+  portal:['Portal',j=>(j.source||'Manual').split(' (')[0].split(' →')[0],null],
+  when:['Encontrada',j=>{const d=days(j.found_date);return d==null?'Más antigua':d<=1?'Hoy o ayer':d<=7?'Esta semana':d<=30?'Este mes':'Más antigua';},['Hoy o ayer','Esta semana','Este mes','Más antigua']],
+};
+const PRESETS=[['🏠 Remoto en España',{mode:['Remoto'],zone:['Valencia','España (otras ciudades o remoto)']}],['🌍 Remoto en Europa',{mode:['Remoto'],zone:['Europa / EMEA']}],['📍 Valencia (oficina o híbrido)',{mode:['Presencial','Híbrido'],zone:['Valencia']}],['💶 Con salario',{sal:['Publicado','Estimado']}],['⭐ Fit 7+',{fit:['8 o más','7']}]];
+F.fx=F.fx||{};try{const s=JSON.parse(localStorage.getItem('empleo_fx')||'null');if(s)F.fx=s;}catch(_){}
+const saveFx=()=>{try{localStorage.setItem('empleo_fx',JSON.stringify(F.fx));}catch(_){}};
+function baseList(){let L=D.jobs.slice();if(F.st!=='all')L=L.filter(j=>j.status===F.st);
+  if(F.q){const s=F.q.toLowerCase();L=L.filter(j=>[j.title,j.company,j.location,j.region,j.source].join(' ').toLowerCase().includes(s));}
+  if(F.sq)L=L.filter(j=>j.search_query===F.sq);return L;}
+const passFx=(j,skip)=>Object.entries(F.fx).every(([k,vals])=>k===skip||!vals||!vals.length||vals.includes(FACETS[k][1](j)));
+function togFx(k,v){const a=new Set(F.fx[k]||[]);a.has(v)?a.delete(v):a.add(v);F.fx[k]=[...a];saveFx();renderRows();}
+function preset(i){const p=PRESETS[i][1];const on=Object.entries(p).every(([k,v])=>JSON.stringify([...(F.fx[k]||[])].sort())===JSON.stringify([...v].sort()));F.fx=on?{}:JSON.parse(JSON.stringify(p));saveFx();renderRows();}
+function clearFx(){F.fx={};saveFx();renderRows();}
+function facetsH(){const B=baseList();const nAct=Object.values(F.fx).reduce((a,v)=>a+(v?v.length:0),0);
+  const pre=PRESETS.map(([l,p],i)=>{const on=Object.entries(p).every(([k,v])=>JSON.stringify([...(F.fx[k]||[])].sort())===JSON.stringify([...v].sort()))&&Object.keys(F.fx).filter(k=>(F.fx[k]||[]).length).length===Object.keys(p).length;
+    return `<button class="chip" style="border:1px solid ${on?'var(--brand)':'var(--line)'};cursor:pointer;padding:5px 10px;font-size:12.5px;${on?'background:var(--brand);color:#fff':'background:#fff'}" onclick="preset(${i})">${l}</button>`;}).join('');
+  const fac=Object.entries(FACETS).map(([k,[lab,fn,order]])=>{const C={};B.filter(j=>passFx(j,k)).forEach(j=>{const v=fn(j);C[v]=(C[v]||0)+1;});
+    const sel=F.fx[k]||[];let opts=order?order.slice():Object.keys(C).sort((a,b)=>C[b]-C[a]);opts=opts.filter(v=>C[v]||sel.includes(v));if(!opts.length)return '';
+    return `<div style="margin-top:8px"><div class="lb" style="margin-bottom:4px">${lab}</div><div class="chips" style="margin:0">${opts.map(v=>{const on=sel.includes(v);
+      return `<button class="chip" style="border:1px solid ${on?'var(--brand)':'var(--line)'};cursor:pointer;padding:4px 9px;${on?'background:var(--brandbg);color:var(--brand)':'background:#fff'}" onclick='togFx("${k}",${JSON.stringify(v).replace(/'/g,"&#39;")})'>${on?'✓ ':''}${esc(v)} <span style="opacity:.6">${C[v]||0}</span></button>`;}).join('')}</div></div>`;}).join('');
+  return `<div class="chips" style="margin:0 0 6px">${pre}</div><details id="fxd" ${window._fxOpen??(innerWidth>900)?'open':''} ontoggle="window._fxOpen=this.open"><summary style="font-size:13px;color:var(--brand2);cursor:pointer">Filtros${nAct?` (${nAct} activos)`:''}</summary>${fac}</details>${nAct?`<button class="btn s" style="margin-top:8px" onclick="clearFx()">✕ Quitar filtros</button>`:''}`;}
+function jobsV(){const o=(v,l,c)=>`<option value="${esc(v)}" ${c===v?'selected':''}>${esc(l)}</option>`;
   const S=[['pending','Por revisar'],['approved','Aprobadas'],['applied','Aplicadas'],['interview','Entrevistas'],['offer','Ofertas'],['closed','Cerradas'],['rejected','Descartadas'],['all','Todas']];
   return head('Ofertas','Todas las ofertas, también las descartadas y cerradas.')+`<div class="seg">${S.map(([k,l])=>`<button class="${F.st===k?'on':''}" onclick="F.st='${k}';render()">${l}${k!=='all'?' '+cnt(k):''}</button>`).join('')}</div>
-  <div class="tool"><input placeholder="Buscar empresa o puesto" value="${esc(F.q)}" oninput="F.q=this.value;renderRows()">
-   <select onchange="F.mode=this.value;renderRows()">${o('','Modalidad',F.mode)}${o('remoto','Remoto',F.mode)}${o('hibrido','Híbrido',F.mode)}${o('presencial','Presencial',F.mode)}</select>
-   <select onchange="F.region=this.value;renderRows()">${o('','Región',F.region)}${regions.map(r=>o(r,r,F.region)).join('')}</select>
-   <select onchange="F.sal=this.value;renderRows()">${o('','Salario',F.sal)}${o('pub','Publicado',F.sal)}${o('any','Publicado o estimado',F.sal)}</select>
-   <select onchange="F.fit=+this.value;renderRows()">${[0,5,6,7,8].map(n=>`<option value="${n}" ${F.fit===n?'selected':''}>${n?'Fit '+n+'+':'Cualquier fit'}</option>`).join('')}</select>
+  <div class="tool"><input placeholder="Buscar empresa, puesto, ciudad o portal" value="${esc(F.q)}" oninput="F.q=this.value;renderRows()">
    <select onchange="F.sort=this.value;renderRows()">${o('fit','Mejor fit',F.sort)}${o('date','Más recientes',F.sort)}${o('salary','Salario',F.sort)}${o('company','Empresa',F.sort)}</select></div>
+  <div class="card" style="padding:12px 14px" id="facets"></div>
   <div class="hint" id="cnt" style="margin-bottom:8px"></div><div class="list" id="rows"></div>`;}
 const salNum=j=>{const t=(j.salary_range||j.salary_estimate||'');const m=t.match(/≈\s*(\d+)k/)||t.match(/(\d{2,3})k/);return m?+m[1]:0;};
-function renderRows(){let L=D.jobs.slice();if(F.st!=='all')L=L.filter(j=>j.status===F.st);
-  if(F.q){const s=F.q.toLowerCase();L=L.filter(j=>[j.title,j.company,j.location,j.region].join(' ').toLowerCase().includes(s));}
-  if(F.mode)L=L.filter(j=>mode(j)===F.mode);if(F.region)L=L.filter(j=>j.region===F.region);if(F.sal==='pub')L=L.filter(j=>j.salary_range);if(F.sal==='any')L=L.filter(j=>j.salary_range||j.salary_estimate);
-  if(F.fit)L=L.filter(j=>(j.match_score||0)>=F.fit);if(F.sq)L=L.filter(j=>j.search_query===F.sq);
+function renderRows(){const fe=document.getElementById('facets');if(fe)fe.innerHTML=facetsH();
+  let L=baseList().filter(j=>passFx(j));
   const so={fit:(a,b)=>(b.match_score||0)-(a.match_score||0),date:(a,b)=>(a.found_date<b.found_date?1:-1),salary:(a,b)=>salNum(b)-salNum(a),company:(a,b)=>a.company.localeCompare(b.company)};L.sort(so[F.sort]);
   document.getElementById('cnt').innerHTML=`${L.length} oferta${L.length===1?'':'s'}`+(F.sq?` de «${esc(F.sq)}» · <a href="#" onclick="F.sq=null;renderRows();return false">quitar filtro</a>`:'');
   document.getElementById('rows').innerHTML=L.length?L.map(rowH).join(''):'<div class="empty"><b>No hay ofertas aquí</b>Prueba otros filtros o lanza una búsqueda.</div>';}
