@@ -198,7 +198,7 @@ function drawChart(){const el=document.getElementById('ch');if(!el||!window.Char
   chart=new Chart(el,{type:'bar',data:{labels:W.map(w=>{const d=new Date();d.setDate(d.getDate()-w*7);return d.toLocaleDateString('es-ES',{day:'numeric',month:'short'});}),
    datasets:[{label:'Encontradas',data:W.map(w=>D.jobs.filter(j=>{const n=days(j.found_date);return n!=null&&n<(w+1)*7&&n>=w*7;}).length),backgroundColor:'#9fbbd8',borderRadius:5},{label:'Aplicadas',data:W.map(w=>D.jobs.filter(j=>{const n=days(j.applied_date);return n!=null&&n<(w+1)*7&&n>=w*7;}).length),backgroundColor:'#0d9488',borderRadius:5}]},
    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{boxWidth:10,font:{size:11}}}},scales:{y:{beginAtZero:true,ticks:{precision:0}},x:{grid:{display:false}}}}});}
-function rowH(j){return `<div class="row" onclick="openJob('${j.id}')">${logo(j)}<div style="min-width:0;flex:1"><div class="tt">${esc(j.title)}</div><div class="cc">${esc(j.company)} · ${esc(j.region||j.location||'')} · ${ago(days(j.found_date))}</div><div class="chips">${F.st==='all'?stc(j.status):''} ${fitc(j)} ${verc(j)} ${modec(j)} ${salc(j)}${D.docs.some(d=>d.job_id===j.id)?chip('📄 CV','#15803d','#dcfce7'):''}</div></div></div>`;}
+function rowH(j){return `<div class="row" onclick="openJob('${j.id}')">${logo(j)}<div style="min-width:0;flex:1"><div class="tt">${esc(j.title)}</div><div class="cc">${esc(j.company)} · ${esc(j.region||j.location||'')} · ${ago(days(j.found_date))}</div><div class="chips">${F.st==='all'?stc(j.status):''} ${fitc(j)} ${verc(j)} ${modec(j)} ${salc(j)}${j.source?chip(esc(j.source.split(' (')[0]),'#334155','#e2e8f0'):''}${D.docs.some(d=>d.job_id===j.id)?chip('📄 CV','#15803d','#dcfce7'):''}</div></div></div>`;}
 
 /* ===== PIPELINE ===== */
 function pipeV(){return head('Pipeline','Arrastra las tarjetas entre columnas (en el ordenador) o ábrelas para cambiar su estado.')+`<div class="kanban">${PIPE.map(s=>{const L=D.jobs.filter(j=>j.status===s).sort((a,b)=>(b.match_score||0)-(a.match_score||0));
@@ -236,7 +236,7 @@ function openJob(id,keep){const j=D.jobs.find(x=>x.id===id);if(!j)return;cur=id;
   const dims=fb?Object.entries(fb):[],gaps=dims.filter(([k,d])=>d.req-d.you>=2),strong=dims.filter(([k,d])=>d.req>=6&&d.you>=d.req);
   const ok=R.filter(r=>r.status==='ok').length,pct=R.length?Math.round((ok+.5*R.filter(r=>r.status==='partial').length)/R.length*100):null;
   const ic={ok:['✓','#15803d','#dcfce7'],partial:['≈','#b45309','#fef3c7'],no:['✕','#b91c1c','#fee2e2']};
-  const A=[];if(j.url)A.push(`<a class="btn p" href="${esc(j.url)}" target="_blank" rel="noopener">Abrir oferta ↗</a>`);
+  const A=[];if(j.url)A.push(`<a class="btn p" href="${esc(j.url)}" target="_blank" rel="noopener">Abrir en ${esc((j.source||'la web').split(' (')[0])} ↗</a>`);
   if(j.status==='pending')A.push(`<button class="btn g" onclick="setSt('approved')">✓ Aprobar</button><button class="btn r" onclick="showRej()">Descartar</button>`);
   if(j.status==='approved')A.push(`<button class="btn g" onclick="setSt('applied')">He aplicado</button><button class="btn" onclick="setSt('pending')">A revisar</button>`);
   if(j.status==='applied')A.push(`<button class="btn" style="color:#6d28d9" onclick="setSt('interview');setTimeout(()=>showIvForm(),300)">Me llaman a entrevista</button><button class="btn r" onclick="setSt('closed')">Proceso cerrado</button>`);
